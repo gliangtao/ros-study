@@ -10,6 +10,11 @@ jobs:
     name: Clean-clone build & test
     runs-on: ubuntu-latest
     container: ros:lyrical-ros-core
+    defaults:
+      run:
+        # GitHub Actions defaults run: steps to sh (dash) on Linux; the ROS
+        # setup.bash is a bash script, so force bash for every step.
+        shell: bash
     steps:
       - uses: actions/checkout@v4
 
