@@ -1,0 +1,41 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  colcon_build:
+    name: Clean-clone build & test
+    runs-on: ubuntu-latest
+    container: ros:lyrical-ros-core
+    steps:
+      - uses: actions/checkout@v4
+
+      # The ROS image already provides rosdep; initialize it so the
+      # undeclared-dependency check can run.
+      - name: Initialize rosdep
+        run: sudo rosdep init && rosdep update
+
+      # The ros-core image ships no compiler/make; install the toolchain.
+      - name: Install build toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential cmake python3-colcon-common-extensions
+
+      # Proves package.xml declares every dependency the packages need.
+      # Fails the build on any unresolved key — the "builds on my PC but
+      # not on a clean clone" cause #1, caught automatically.
+      - name: rosdep check
+        run: rosdep check --from-paths src --rosdistro lyrical --ignore-src
+
+      - name: Build
+        run: . /opt/ros/lyrical/setup.bash && colcon build --symlink-install
+
+      - name: Test
+        run: . /opt/ros/lyrical/setup.bash && colcon test --event-handlers console_direct+
+
+      - name: Test results
+        if: always()
+        run: . /opt/ros/lyrical/setup.bash && colcon test-result --verbose
