@@ -230,3 +230,7 @@ __marimo__/
 
 # Ignore temp files
 temp/
+
+# Obsidian
+.obsidian/workspace.json
+
