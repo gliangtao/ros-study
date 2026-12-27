@@ -22,8 +22,19 @@ jobs:
           $SUDO apt-get update
           $SUDO apt-get install -y python3-rosdep
 
+      # rosdep update fetches the rosdistro index over the network; GitHub
+      # raw can 503 transiently, so retry. The final attempt is
+      # authoritative: if it fails, the step fails. Running as root is fine
+      # in this container (no sudo).
       - name: Initialize rosdep
-        run: rosdep init && rosdep update
+        run: |
+          rosdep init
+          for i in 1 2 3 4 5; do
+            if rosdep update; then exit 0; fi
+            echo "rosdep update failed (attempt $i), retrying in 15s..."
+            sleep 15
+          done
+          rosdep update
 
       # The ros-core image ships no compiler/make; install the toolchain.
       - name: Install build toolchain
