@@ -13,16 +13,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # The ROS image already provides rosdep; initialize it so the
-      # undeclared-dependency check can run.
+      # The ros-core image runs as root and ships no sudo; use sudo only
+      # when it exists (e.g., a non-root runner). DEBIAN_FRONTEND keeps
+      # apt non-interactive. The image also ships no rosdep — install it.
+      - name: Install rosdep
+        run: |
+          if command -v sudo >/dev/null 2>&1; then SUDO="sudo"; else SUDO=""; fi
+          $SUDO apt-get update
+          $SUDO apt-get install -y python3-rosdep
+
       - name: Initialize rosdep
-        run: sudo rosdep init && rosdep update
+        run: rosdep init && rosdep update
 
       # The ros-core image ships no compiler/make; install the toolchain.
       - name: Install build toolchain
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential cmake python3-colcon-common-extensions
+          if command -v sudo >/dev/null 2>&1; then SUDO="sudo"; else SUDO=""; fi
+          $SUDO apt-get update
+          $SUDO apt-get install -y build-essential cmake python3-colcon-common-extensions
 
       # Proves package.xml declares every dependency the packages need.
       # Fails the build on any unresolved key — the "builds on my PC but
