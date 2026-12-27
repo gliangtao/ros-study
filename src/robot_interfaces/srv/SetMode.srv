@@ -1,0 +1,5 @@
+# Request to switch the robot operating mode.
+string mode          # e.g. "manual", "auto", "hold"
+---
+bool accepted
+string message

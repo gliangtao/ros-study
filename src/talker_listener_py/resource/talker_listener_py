@@ -1,0 +1,3 @@
+# ament index marker: an empty file whose presence in
+# resource/<pkg> is what makes `ros2 pkg list` and the ament index
+# discover this package. Its name must match the package name.
