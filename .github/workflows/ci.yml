@@ -16,7 +16,7 @@ jobs:
         # setup.bash is a bash script, so force bash for every step.
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
       # The ros-core image runs as root and ships no sudo; use sudo only
       # when it exists (e.g., a non-root runner). DEBIAN_FRONTEND keeps
