@@ -231,6 +231,22 @@ __marimo__/
 # Ignore temp files
 temp/
 
-# Obsidian
-.obsidian/workspace.json
+# BEGIN Obsidian
+# Ignore all Obsidian config & runtime state by default
+.obsidian/
 
+# Allow-list shared settings (adjust to taste)
+!.obsidian/app.json
+!.obsidian/types.json
+!.obsidian/hotkeys.json
+!.obsidian/core-plugins.json
+!.obsidian/community-plugins.json
+!.obsidian/appearance.json
+!.obsidian/snippets/
+!.obsidian/snippets/**
+
+# Keep runtime/machine-local files out
+.obsidian/workspace.json
+.obsidian/workspace-mobile.json
+.obsidian/plugins/*/data.json
+# END Obsidian
