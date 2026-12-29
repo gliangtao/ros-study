@@ -48,9 +48,9 @@ Because a static transform is published **once** and never republished. With the
 
 **No — it is an action, and the implementation is the argument.** A service call blocks the caller for the whole drive, cannot be cancelled mid-flight, and reports nothing while waiting. The `NavigateToGoal` action gives the caller an async goal handle, per-step feedback (`percent_complete`), and cancellation honoured between steps — all three exercised by the gate tests. (A service is right for *short* state queries like the day's `Statistics` srv.)
 
-### Q4: OPEN — do the new packages survive the CI clean-clone path?
+### Q4: CLOSED — do the new packages survive the CI clean-clone path?
 
-The six new packages are untracked; CI's `rosdep check` + fresh-clone build/test has not run against them yet. Expectation: green, since every dependency is declared in both package.xml and CMakeLists — but "expectation" is not evidence. Verify on first push (day-01 Q4's rule: the repo is the only truth).
+**Yes — verified on first push (2026-12-28, run 52471365238: success, 2m20s).** The clean-clone build in `ros:lyrical-ros-core` passed `rosdep check` ("All system dependencies have been satisfied"), built 9 packages, and ran **128 tests, 0 errors, 0 failures**. The "builds on my PC but not on a clean clone" cause #1 is now caught automatically on every push, and the six day-02 packages are tracked (commit f8f77d3).
 
 ### Q5: Which DDS implementation is best for study, and what is Zenoh?
 
@@ -148,9 +148,9 @@ Also changed: `study/02-topics_services_actions/plan.md` Read line patched to th
 | Lab: rewrite each demo in C++ | passed | `lab_demos_cpp`, 4 executables, parity verified against the demos |
 | Read: publisher/subscriber tutorial | partial | dead link found and fixed; the reading itself is the user's |
 | Read: ros2/demos | unknown | not verifiable from disk |
-| Check: undeclared dependency (clean container) | partial | CI covers it on push; Q4 OPEN until first push |
+| Check: undeclared dependency (clean container) | passed | GitHub CI run 52471365238: rosdep check green, 128 tests |
 | Check: stale install/ overlay | passed (day 01) | day-01 deliberate reproduction; same discipline applies |
-| Check: untracked/generated file (fresh clone in CI) | pending | six new packages untracked at time of writing |
+| Check: untracked/generated file (fresh clone in CI) | passed | all day-02 files committed (f8f77d3) and built from a clean clone in CI |
 | Lint coverage: all six packages | passed | `sensor_interfaces` gained `ament_lint` test_depends + BUILD_TESTING block (2026-12-28); xmllint + lint_cmake now run, workspace total 128 tests |
 
 ## Close-out
