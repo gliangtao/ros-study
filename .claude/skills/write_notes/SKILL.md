@@ -55,3 +55,24 @@ vehicle/robot.>
 - **Gates are honest.** "Pending" and "partial" are valid statuses. Do not inflate.
 - **Leave `plan.md` untouched.** Notes parallel the plan; they never replace or edit it.
 - **Keep the notes self-contained.** A reader six months from now should understand the day from `notes.md` + `plan.md` alone.
+
+## Code quality bar
+
+Any code written during a study day is written production-ready from the start —
+the concise version, not a toy version to be fixed later. The standard set by the
+expert review of `goal_action_server_cpp` (day 02):
+
+- **Bounded resources.** No unbounded threads or queues. Cap concurrency and
+  queue depth; reject or abort excess work at admission so every caller receives
+  a terminal goal state.
+- **Deterministic lifecycle.** Own every thread you create; join in the
+  destructor; stop ingress (reset the server) before tearing down. Never detach
+  a thread that captures `this`.
+- **Immutable snapshots.** Long-running operations read configuration from a copy
+  taken at start, swapped atomically under a mutex — never live mutable state.
+- **Validate before commit.** Check the whole parameter/event batch, stage onto
+  locals, commit only if all pass — all-or-nothing semantics.
+- **Delete what must not be copied.** Thread-owning types delete copy
+  constructor/assignment.
+- **Document the locking and the why.** One line per mutex stating what it guards;
+  comments carry design decisions and traps, not narration of obvious code.
