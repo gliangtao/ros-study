@@ -55,6 +55,11 @@ docker run --rm -v "$WORK":/ws -w /ws "$IMAGE" bash -c '
   $SUDO apt-get update -qq
   $SUDO apt-get install -y -qq build-essential cmake python3-colcon-common-extensions
 
+  # --- step: Install declared system dependencies ---
+  # rosdep check verifies deps are *installed*, not just declared; the
+  # ros-core image lacks some (e.g. example_interfaces, tf2_ros).
+  rosdep install --from-paths src --rosdistro lyrical --ignore-src -y
+
   # --- step: rosdep check ---
   rosdep check --from-paths src --rosdistro lyrical --ignore-src
 

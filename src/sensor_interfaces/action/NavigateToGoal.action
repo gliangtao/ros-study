@@ -1,0 +1,46 @@
+# ============================================================================
+# NavigateToGoal.action — a custom action type.
+#
+# FOR SOMEONE WHO HAS NEVER USED ROS 2:
+#   An .action file holds THREE message definitions, separated by separator
+#   lines that contain exactly three hyphens and nothing else:
+#
+#       Goal        what the caller wants        (sent once, at the start)
+#       <separator line>
+#       Result      the final outcome            (sent once, at the end)
+#       <separator line>
+#       Feedback    progress along the way       (sent many times, mid-flight)
+#
+#   The two separator lines are the actual structure of this file — they
+#   appear below, between the field blocks. Do not add or remove one: rosidl requires
+#   exactly two, and the build fails with "Number of '---' separators
+#   nonconformant with action definition" if the count is wrong. (Writing a
+#   bare separator line inside a *comment* also breaks the build — describe
+#   separators in prose, as this header does, rather than drawing them.)
+#
+# WHAT AN ACTION IS:
+#   An action is a long-running job you can watch and cancel. Unlike a service
+#   call — which blocks the caller until the answer arrives — sending a goal
+#   returns immediately. The caller then receives Feedback messages as the work
+#   progresses, and finally a Result. Cancellation is a first-class request,
+#   not an abandoned call.
+#
+#   Day 02's scenario asks whether "drive to goal" should be a service. It
+#   should not: a drive is long, the caller wants progress, and the driver may
+#   be told to stop. All three properties are actions.
+#
+# UNDER THE HOOD: rosidl generates Goal, Result and Feedback as separate C++
+# classes (sensor_interfaces::action::NavigateToGoal_Goal_ etc.) plus the
+# action's own type. The generated action also creates the internal topics,
+# services and status machinery automatically — you never write them by hand.
+# ============================================================================
+geometry_msgs/Pose goal_pose
+---
+# -------------------------------- Result ----------------------------------
+# Whether the goal was reached, and how far the robot actually travelled.
+bool success
+float64 distance_travelled
+---
+# ------------------------------- Feedback ----------------------------------
+# Progress as a percentage, published once per simulated step.
+float64 percent_complete

@@ -48,6 +48,14 @@ jobs:
           $SUDO apt-get update
           $SUDO apt-get install -y build-essential cmake python3-colcon-common-extensions
 
+      # rosdep check verifies dependencies are *installed*, not merely
+      # declared: the ros-core image ships rclcpp but not, e.g.,
+      # example_interfaces or tf2_ros. Install what the packages declare
+      # first, so a genuine declaration gap still fails the check below
+      # while a missing-in-image dep does not mask it.
+      - name: Install declared system dependencies
+        run: rosdep install --from-paths src --rosdistro lyrical --ignore-src -y
+
       # Proves package.xml declares every dependency the packages need.
       # Fails the build on any unresolved key — the "builds on my PC but
       # not on a clean clone" cause #1, caught automatically.

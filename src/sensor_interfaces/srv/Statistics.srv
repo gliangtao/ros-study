@@ -1,0 +1,31 @@
+# ============================================================================
+# Statistics.srv — a custom service type.
+#
+# A .srv file holds TWO message definitions separated by a line containing
+# only "---": everything above is the Request, everything below is the
+# Response. That single line is the entire difference between a topic message
+# and a service.
+#
+# WHAT A SERVICE IS, FOR A ROS 2 NEWCOMER:
+#   A service is a remote function call. One node offers it (the server),
+#   another calls it (the client), and the caller *waits* for exactly one
+#   answer. Use it for short, quick work: "what is the mean of the last 100
+#   samples?" Long work belongs in an action instead (see the .action file) —
+#   that is the whole point of day 02's scenario question.
+#
+# FIELD SYNTAX IS IDENTICAL TO .msg FILES (see msg/SensorReading.msg).
+# ============================================================================
+
+# ------------------------------ Request ------------------------------------
+# Empty sensor_id means "aggregate every sensor"; otherwise filter to one.
+string sensor_id
+
+# ---  everything below this line is the Response  ---
+---
+
+# ------------------------------ Response ----------------------------------
+# uint32 is an unsigned 32-bit integer; count can never be negative.
+uint32 count
+float64 minimum
+float64 maximum
+float64 mean
