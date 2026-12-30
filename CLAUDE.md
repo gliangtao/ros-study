@@ -54,6 +54,37 @@ env PATH=/usr/bin:/bin /usr/bin/python3 -m colcon test-result --test-result-base
   `build/ install/ log/`; clean with
   `docker run --rm -v "$PWD":/w alpine sh -c 'rm -rf /w/build /w/install /w/log'`.
 
+## Memory-constrained machine (diagnosed 2026-12-29)
+
+The PC freezes during builds not because builds are heavy but because the
+machine is chronically saturated: 30 GiB RAM with the 35B llama-server (which
+serves the assistant session) holding 14-16 GB at `-c 535296` context, Chrome
+~4.7 GB, and swap growing with conversation length (1.1 → 4.0 GiB in one
+session). Journal evidence: 4 OOM events on 2026-12-29 — kernel killed
+llama-server and a Chrome renderer; systemd-oomd killed a terminal scope at
+57% pressure (that is the "Application Stopped" notification).
+
+- **Build and test with `./setup/colcon-mem.sh`, not bare `colcon`.** The
+  wrapper warns (with top consumers) when MemAvailable is low (`BUILD_WARN_MB`,
+  default 3072), caps parallelism to ~1 package per GiB available
+  (`COLCON_PARALLEL` overrides), nice/ionices the work so the desktop stays
+  responsive, and forces system python (pitfall #1). All three verbs go through
+  it: `colcon-mem.sh build|test|test-result [flags...]`. Tested all three.
+- The wrapper mitigates; it cannot create memory. Levers, in order of impact:
+  1. Reduce the llama-server context in unsloth studio (`-c 535296` → e.g.
+     131072): the KV cache is the single biggest consumer. Affects assistant
+     session capacity — user's call.
+  2. Close Chrome tabs / enable memory saver (~4.7 GB).
+  3. Add zram headroom: `sudo apt install zram-tools`.
+- Verified: user-scope cgroup memory limits are NOT enforced on this machine
+  (a `MemoryMax=100M` scope survived a 500 MB allocation; no memory.max file
+  appears), so containment via `systemd-run --user` is unavailable without
+  root delegation. `prlimit --as` (RLIMIT_AS) IS enforced but risks
+  false-killing legitimate heavy TUs, so the wrapper does not use it.
+- Watch the trend, not the snapshot: `free -h` plus
+  `cat /proc/pressure/memory` — PSI `full avg10` above ~0.5 means the machine
+  is thrashing right now.
+
 ## Lyrical-specific API notes
 
 - **`ament_target_dependencies` does not exist** in Lyrical. Link namespaced
