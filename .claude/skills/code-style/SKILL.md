@@ -17,7 +17,7 @@ enforced by `colcon test` (lint + gtest) and CI.
    admission so every caller receives a terminal state — never let a caller hang
    or be silently dropped.
 2. **Deterministic lifecycle.** Own every thread you create. Join in the
-   destructor. Stop ingress (reset the server / handle / subscription) *before*
+   destructor. Stop ingress (reset the server / handle / subscription) _before_
    tearing down state. Never `std::thread(...).detach()` a thread that captures
    `this` — a detached thread outliving its node is undefined behaviour.
 3. **Immutable snapshots.** Long-running operations read configuration from a
@@ -38,7 +38,7 @@ enforced by `colcon test` (lint + gtest) and CI.
 
 - Header block: what the file is, for a newcomer; the design decisions and the
   traps that shaped it. Not a tutorial on C++.
-- Inline: *why*, not *what*. "Reject here so the caller gets a terminal state"
+- Inline: _why_, not _what_. "Reject here so the caller gets a terminal state"
   beats "check the queue size".
 - Every day-02-style pitfall (removed macros, namespace-scoped names, stale test
   binaries, lint test_depends) is recorded at the point it would bite, with the

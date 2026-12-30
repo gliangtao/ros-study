@@ -7,7 +7,7 @@ description: Audit a study day's plan.md against its notes.md and the actual wor
 
 Audit one study day: compare `study/<NN>-<topic>/plan.md` against `notes.md` **and the real workspace**, report each plan item's status, then walk the user through the remaining gaps one at a time.
 
-The audit is evidence-based: a plan item counts as done only when something in the session, the notes, or the filesystem proves it. Notes are the user's own record — trust them for *intent and reflection*, but verify claims that are checkable (files exist, tests pass, tools installed).
+The audit is evidence-based: a plan item counts as done only when something in the session, the notes, or the filesystem proves it. Notes are the user's own record — trust them for _intent and reflection_, but verify claims that are checkable (files exist, tests pass, tools installed).
 
 ## Procedure
 
@@ -24,17 +24,17 @@ Map the user's argument to `study/<NN>-<topic>/`. If missing or ambiguous, list 
 
 One row per plan field, splitting compound items:
 
-| Source field | Typical rows |
-|---|---|
-| `Study:` | each named topic (often covered inside Theory/notes) |
-| `Theory:` | each semicolon-separated claim |
-| `Build:` | each semicolon-separated task ("install stack", "create N packages", "establish CI") |
-| `Code:` | the coding task; check the artifact exists and tests pass |
-| `Scenario:` | the scenario question — answered in notes? |
-| `Done when:` | the day's gate — always its own row, usually the hardest |
-| `Read:` | each link — opened? (unknowable from disk; ask or mark unknown) |
-| `Check after answering:` | each listed check — run? passed? |
-| Day-specific blocks | lab command blocks, interview questions, concept tables the PDF attaches to the day |
+| Source field             | Typical rows                                                                         |
+| ------------------------ | ------------------------------------------------------------------------------------ |
+| `Study:`                 | each named topic (often covered inside Theory/notes)                                 |
+| `Theory:`                | each semicolon-separated claim                                                       |
+| `Build:`                 | each semicolon-separated task ("install stack", "create N packages", "establish CI") |
+| `Code:`                  | the coding task; check the artifact exists and tests pass                            |
+| `Scenario:`              | the scenario question — answered in notes?                                           |
+| `Done when:`             | the day's gate — always its own row, usually the hardest                             |
+| `Read:`                  | each link — opened? (unknowable from disk; ask or mark unknown)                      |
+| `Check after answering:` | each listed check — run? passed?                                                     |
+| Day-specific blocks      | lab command blocks, interview questions, concept tables the PDF attaches to the day  |
 
 ### 4. Verify against reality
 

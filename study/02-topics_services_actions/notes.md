@@ -6,12 +6,12 @@ Dates: 2026-12-27 → 2026-12-28 · ROS 2 Lyrical, Ubuntu 26.04.1, system python
 
 The day's core: **the three communication patterns are not interchangeable — they differ in who waits, who is acknowledged, and what survives a late joiner.** Each was implemented and observed, not just read.
 
-| Pattern | Waits? | Acknowledged? | Late joiner sees… | Evidence from the day |
-|---|---|---|---|---|
-| **Topic** | no | no | only future samples (VOLATILE default) | `ros2 topic info -v /chatter` → `Durability: VOLATILE`; `lab_talker` measured 1.000 Hz alone (same as Lyrical's `demo_nodes_cpp talker`) |
-| **Service** | yes (caller blocks) | yes (one response) | nothing — missed calls are gone | `ros2 service call /add_two_ints … "{a: 2, b: 3}"` → `sum=5`, twice (demo + C++ rewrite) |
-| **Action** | no (async goal) | yes (feedback + terminal result) | nothing, but goals are cancellable | 3 gtests: SUCCEEDED (distance 5.0), CANCELED, client-timeout |
-| **Static TF** | n/a | publish-once | **yes — transient_local** | `lab_tf_echo` joined 2 s *after* the one-shot publish and still read `[0.200, 0.000, 0.100]` |
+| Pattern       | Waits?              | Acknowledged?                    | Late joiner sees…                      | Evidence from the day                                                                                                                    |
+| ------------- | ------------------- | -------------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| **Topic**     | no                  | no                               | only future samples (VOLATILE default) | `ros2 topic info -v /chatter` → `Durability: VOLATILE`; `lab_talker` measured 1.000 Hz alone (same as Lyrical's `demo_nodes_cpp talker`) |
+| **Service**   | yes (caller blocks) | yes (one response)               | nothing — missed calls are gone        | `ros2 service call /add_two_ints … "{a: 2, b: 3}"` → `sum=5`, twice (demo + C++ rewrite)                                                 |
+| **Action**    | no (async goal)     | yes (feedback + terminal result) | nothing, but goals are cancellable     | 3 gtests: SUCCEEDED (distance 5.0), CANCELED, client-timeout                                                                             |
+| **Static TF** | n/a                 | publish-once                     | **yes — transient_local**              | `lab_tf_echo` joined 2 s _after_ the one-shot publish and still read `[0.200, 0.000, 0.100]`                                             |
 
 **Why a blocking call in a callback is risky** (the day's Theory item): a service callback runs on the node's executor thread; a slow one blocks every other callback on that node — subscriptions stop being serviced while the "request/response" is computed. The day's `sensor_processor` answers statistics in O(window) from an in-memory deque; anything that could block for seconds (I/O, sleeps, long loops) belongs in an **action**, where the caller does not block and the work is cancellable. Verified structurally: `goal_action_server_cpp` spawns one detached thread per goal so `execute()`'s sleeps never block the executor that serves cancel requests.
 
@@ -23,14 +23,14 @@ The day's core: **the three communication patterns are not interchangeable — t
 
 1. **`ament_target_dependencies` does not exist in Lyrical.** Every ROS 2 tutorial still shows it; the macro is gone from this distro (only a stale reference inside `rsl-config.cmake` mentions it). Fix: link the namespaced imported targets each package exports — `rclcpp::rclcpp`, `rclcpp_action::rclcpp_action`, `sensor_interfaces::sensor_interfaces` (the rosidl aggregate target `pkg::pkg`). Rule: the day-01 Q2 "two declaration systems" lesson still holds — package.xml for rosdep/colcon, `find_package` + `target_link_libraries` for CMake — but the bridge macro changed.
 2. **Action names are namespace-scoped, not node-scoped.** The first test run failed 3/3 with `send_future.wait_for` timing out: I had assumed `/srv_success/navigate_to_goal` (services are `/node/srv`); live `ros2 action list` showed a relative action name on a node in namespace N is exposed as **`/N/<action_name>`** — no node-name element. Fix: server nodes take a namespace parameter; tests isolate with distinct namespaces (`/test_success`, `/test_cancel`, `/test_timeout`). Rule: verify naming with `ros2 action list` before writing clients, don't infer from service naming.
-3. **`colcon test` ran a stale test binary.** After fixing the namespace bug, `colcon test` still failed 3/3 with the *old* line numbers — it re-ran the previously built `test_navigate_to_goal` without recompiling. Only a manual `cmake --build build/<pkg>` (then a full `colcon build`) produced the fixed binary; the same tests then passed in 912 ms. Rule: **always `colcon build` explicitly before `colcon test`** after editing sources; treat an inexplicable repeat failure as a possible stale artifact first.
+3. **`colcon test` ran a stale test binary.** After fixing the namespace bug, `colcon test` still failed 3/3 with the _old_ line numbers — it re-ran the previously built `test_navigate_to_goal` without recompiling. Only a manual `cmake --build build/<pkg>` (then a full `colcon build`) produced the fixed binary; the same tests then passed in 912 ms. Rule: **always `colcon build` explicitly before `colcon test`** after editing sources; treat an inexplicable repeat failure as a possible stale artifact first.
 4. **cpplint rejects C types and missing includes.** `static_cast<long long>(request->a)` tripped "Use int16/int64/etc, rather than the C type long"; the action server header tripped `include_what_you_use` ("Add #include <memory> for make_shared<>"); a trailing `\` inside a `//` comment triggered `-Wcomment`. Fixes: `int64_t` + `PRId64`, explicit `<memory>`, no trailing backslashes in comments. Rule: lint is a contract (day-01 pitfall #6) — run `ament_uncrustify --reformat` and let `colcon test` catch cpplint before pushing.
 5. **Lint tests silently don't exist unless declared.** The first `colcon test` on the new packages reported only the gtest; cpplint/uncrustify/copyright/xmllint registered only after adding `<test_depend>ament_lint_auto</test_depend>` + `<test_depend>ament_lint_common</test_depend>` (+ `ament_cmake_gtest`) to each package.xml. `ament_lint_auto_find_test_dependencies()` is a no-op without the declarations.
 6. **Lyrical API shapes differ from memory.** `Node::get_name()`/`get_namespace()` return `const char*` (no `get_full_name()` — compile error `invalid operands … operator+`); `Client::async_send_goal` takes `const Goal&` by value, not a shared pointer; `ClientGoalHandle::async_get_result` is **private** — use the public `Client::async_get_result(goal_handle)`; `ClientGoalHandle::get_status()` returns `int8_t`, cast when comparing to `ResultCode`.
 7. **My LeetCode 933 recollection was wrong — the source was right.** I wrote three test expectations from memory (inclusive-window boundaries) and the gtest caught all of them (`ping(6000)` → 3, not 2). Same lesson as day-01 pitfall #5: the test earned its keep immediately. Rule: fetch the official statement (leetcode.cn served it; leetcode.com 403'd) instead of trusting recall.
 8. **plan.md carried a dead link** (transcription drift): the "C++ publisher and subscriber tutorial" URL pointed at a `Tutorials/Introductory-Tutorials/Writing-a-Simple-Server-and-Client` path that 404s — docs.ros.org restructured to `/en/lyrical/ROS-Framework/client-libraries/…`. Fixed in plan.md 2026-12-28, verified 200. Rule: verify Read links resolve at audit time, not at read time.
-9. **`rosdep check` verifies *installed*, not *decl*.** Local CI failed with `apt ros-lyrical-example-interfaces` / `ros-lyrical-tf2-ros` unresolved: the `ros:lyrical-ros-core` image ships `rclcpp` but not those two packages, and the workflow had no install step. Fix: add `rosdep install --from-paths src --rosdistro lyrical --ignore-src -y` before the check, in both `ci.yml` and `run_ci_local.sh`. Negative-tested: stripping a real `<build_depend>` still fails the check, so the gate stays meaningful. Rule: a check's *semantics* are an assumption too — verify what "pass" actually means before trusting a green.
-10. **rosdep key format is the bare name, not the prefixed one.** My first container probe used `ros-lyrical-rclcpp` and got "no rosdep rule" for everything; `rosdep resolve rclcpp` (bare) works and *outputs* the prefixed form. Also: `rosdep update` writes its cache to `/root/.ros/rosdep/`, not `/etc/ros/rosdep/`. Rule: read the tool's own output format before writing probes against it.
+9. **`rosdep check` verifies _installed_, not _decl_.** Local CI failed with `apt ros-lyrical-example-interfaces` / `ros-lyrical-tf2-ros` unresolved: the `ros:lyrical-ros-core` image ships `rclcpp` but not those two packages, and the workflow had no install step. Fix: add `rosdep install --from-paths src --rosdistro lyrical --ignore-src -y` before the check, in both `ci.yml` and `run_ci_local.sh`. Negative-tested: stripping a real `<build_depend>` still fails the check, so the gate stays meaningful. Rule: a check's _semantics_ are an assumption too — verify what "pass" actually means before trusting a green.
+10. **rosdep key format is the bare name, not the prefixed one.** My first container probe used `ros-lyrical-rclcpp` and got "no rosdep rule" for everything; `rosdep resolve rclcpp` (bare) works and _outputs_ the prefixed form. Also: `rosdep update` writes its cache to `/root/.ros/rosdep/`, not `/etc/ros/rosdep/`. Rule: read the tool's own output format before writing probes against it.
 11. **An `.action` file's separators are structural, and comments cannot hold them.** rosidl's parser requires **exactly two** lines equal to `---`; my explanatory header contained separator-looking lines, and "fixing" them drove the count to zero — the build failed with `InvalidActionSpecification: Number of '---' separators nonconformant`. Fix: describe separators in prose (`<separator line>`), keep exactly two real ones. Rule: when a format has structural syntax, the syntax wins over the prose — document it, don't duplicate it.
 12. **`package.xml` element order is schema-enforced.** Adding `<test_depend>` after `<member_of_group>` failed xmllint with `Element 'test_depend': This element is not expected. Expected is one of ( member_of_group, export )`. The format3 schema requires dependency elements before the grouping/export elements. Fix: move `<test_depend>` above `<member_of_group>`. Rule: the schema is the contract — when a validator rejects an edit, read the expected-element list it prints rather than guessing at ordering.
 
@@ -46,7 +46,7 @@ Because a static transform is published **once** and never republished. With the
 
 ### Q3: Is "drive to goal" a service? (the day's Scenario)
 
-**No — it is an action, and the implementation is the argument.** A service call blocks the caller for the whole drive, cannot be cancelled mid-flight, and reports nothing while waiting. The `NavigateToGoal` action gives the caller an async goal handle, per-step feedback (`percent_complete`), and cancellation honoured between steps — all three exercised by the gate tests. (A service is right for *short* state queries like the day's `Statistics` srv.)
+**No — it is an action, and the implementation is the argument.** A service call blocks the caller for the whole drive, cannot be cancelled mid-flight, and reports nothing while waiting. The `NavigateToGoal` action gives the caller an async goal handle, per-step feedback (`percent_complete`), and cancellation honoured between steps — all three exercised by the gate tests. (A service is right for _short_ state queries like the day's `Statistics` srv.)
 
 ### Q4: CLOSED — do the new packages survive the CI clean-clone path?
 
@@ -68,31 +68,31 @@ Recommendation: **stay on Fast DDS as the daily driver** (every tutorial, QoS ex
 
 **Measured behaviour (probe programs, 500 ms windows):**
 
-| Executor | 10 ms timer | 2-node CBG test (blocking A + fast B) | 1 / 4 / 16 nodes @5 ms |
-|---|---|---|---|
-| EventsCBGExecutor | 98 Hz | A=9, B=49 (groups honoured) | 100 / 400 / 1611 fires |
-| MultiThreadedExecutor | 98 Hz | A=9, B=49 (same) | — |
-| SingleThreadedExecutor | 98 Hz | — | — |
+| Executor               | 10 ms timer | 2-node CBG test (blocking A + fast B) | 1 / 4 / 16 nodes @5 ms |
+| ---------------------- | ----------- | ------------------------------------- | ---------------------- |
+| EventsCBGExecutor      | 98 Hz       | A=9, B=49 (groups honoured)           | 100 / 400 / 1611 fires |
+| MultiThreadedExecutor  | 98 Hz       | A=9, B=49 (same)                      | —                      |
+| SingleThreadedExecutor | 98 Hz       | —                                     | —                      |
 
 So on this workload EventsCBG matches MultiThreadedExecutor: same throughput, same callback-group correctness. The 16-node case scales linearly (1611 fires ≈ 16 × 100), which is what you want from a group-scheduling executor under load.
 
-**Pros:** callback-group semantics are first-class (the CBG model is the *correct* way to express concurrency in ROS 2 — group a subscription + its service + its timer, and the executor enforces the group's rule); scales with group count rather than node count; no hidden thread-per-node assumption.
+**Pros:** callback-group semantics are first-class (the CBG model is the _correct_ way to express concurrency in ROS 2 — group a subscription + its service + its timer, and the executor enforces the group's rule); scales with group count rather than node count; no hidden thread-per-node assumption.
 
-**Cons:** newer and less exercised than the two classic executors — fewer blog posts, fewer bug reports, and it is not what every tutorial assumes; the CBG model itself has a learning cost (you must *create* callback groups and assign entities to them, where SingleThreaded/MultiThreaded just work); ecosystem tools and examples overwhelmingly target the classic executors, so debugging an unusual behaviour means reading rclcpp source rather than searching.
+**Cons:** newer and less exercised than the two classic executors — fewer blog posts, fewer bug reports, and it is not what every tutorial assumes; the CBG model itself has a learning cost (you must _create_ callback groups and assign entities to them, where SingleThreaded/MultiThreaded just work); ecosystem tools and examples overwhelmingly target the classic executors, so debugging an unusual behaviour means reading rclcpp source rather than searching.
 
-**Verdict for this study:** keep `SingleThreadedExecutor` (default) for simple nodes and `MultiThreadedExecutor` where concurrency is needed — both are documented, ubiquitous, and behaved identically to EventsCBG in every probe. Treat EventsCBGExecutor as a "next thing to learn" once the CBG model is comfortable: it is the executor that matches the *intended* ROS 2 concurrency model, and understanding why it exists teaches more than any of the three used in isolation. Record the probe results above so the comparison is evidence, not opinion.
+**Verdict for this study:** keep `SingleThreadedExecutor` (default) for simple nodes and `MultiThreadedExecutor` where concurrency is needed — both are documented, ubiquitous, and behaved identically to EventsCBG in every probe. Treat EventsCBGExecutor as a "next thing to learn" once the CBG model is comfortable: it is the executor that matches the _intended_ ROS 2 concurrency model, and understanding why it exists teaches more than any of the three used in isolation. Record the probe results above so the comparison is evidence, not opinion.
 
 ### Q7: What did the expert review of the action server change, and why? (2026-12-28)
 
 The first version of `navigate_to_goal_server.hpp` spawned `std::thread(...).detach()` per goal and read `step_duration_ms_`/`num_steps_` as plain members. The expert review replaced both patterns:
 
-| Risk in v1 | Fix in the reviewed version |
-|---|---|
-| Detached thread captures `this`; node destruction can race with a running goal → UB | Owned `std::thread` workers, **joined in the destructor**; `action_server_.reset()` first to stop ingress |
-| Unbounded thread count (goal flood exhausts the machine) | Bounded pool (`max_workers`) + bounded queue (`max_queue_size`); excess goals **REJECT** at admission, and a full queue at execute-time **abort**s the goal so the caller still gets a terminal state |
-| Parameters read live by every running goal (latent torn-read race) | Immutable `Config` snapshot per goal, swapped atomically under a mutex; changes affect future goals only |
-| Partial parameter updates on a multi-parameter set | **Validate-before-commit**: stage the whole batch onto locals, commit only if all pass |
-| Copyable thread-owning type | Copy constructor/assignment deleted |
+| Risk in v1                                                                          | Fix in the reviewed version                                                                                                                                                                           |
+| ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Detached thread captures `this`; node destruction can race with a running goal → UB | Owned `std::thread` workers, **joined in the destructor**; `action_server_.reset()` first to stop ingress                                                                                             |
+| Unbounded thread count (goal flood exhausts the machine)                            | Bounded pool (`max_workers`) + bounded queue (`max_queue_size`); excess goals **REJECT** at admission, and a full queue at execute-time **abort**s the goal so the caller still gets a terminal state |
+| Parameters read live by every running goal (latent torn-read race)                  | Immutable `Config` snapshot per goal, swapped atomically under a mutex; changes affect future goals only                                                                                              |
+| Partial parameter updates on a multi-parameter set                                  | **Validate-before-commit**: stage the whole batch onto locals, commit only if all pass                                                                                                                |
+| Copyable thread-owning type                                                         | Copy constructor/assignment deleted                                                                                                                                                                   |
 
 The general lessons are now codified in `CLAUDE.md` and the `code-style` skill: bounded resources, deterministic lifecycle, immutable snapshots, validate-before-commit, delete-what-must-not-be-copied, document-the-locking. The rule of thumb: **a reviewer should never have to ask "what happens when this is torn down, or when two of these run at once?"** — the type should answer both.
 
@@ -100,14 +100,14 @@ The general lessons are now codified in `CLAUDE.md` and the `code-style` skill: 
 
 Six new packages, all ament_cmake, all building warning-free with `-Wall -Wextra -Wpedantic`:
 
-| Package | Contents | Tests |
-|---|---|---|
-| `sensor_interfaces` | `SensorReading.msg`, `Statistics.srv`, `NavigateToGoal.action`; rosidl generation | (generation is the test — types resolve at runtime) |
-| `sensor_publisher_cpp` | topic publisher, sine wave, parameters `rate_hz/sensor_id/amplitude/unit` | lint only |
-| `sensor_processor_cpp` | subscription + `Statistics` service over a rolling deque window | lint only |
-| `goal_action_server_cpp` | header-only action server class + `main.cpp`; gate tests | **3 gtests (success/timeout/cancel)** + lint |
-| `rate_monitor_cpp` | LeetCode 933 `RecentCounter` header + `RateMonitor` node | **4 gtests** + lint |
-| `lab_demos_cpp` | C++ rewrites: `lab_talker`, `lab_add_two_ints_server`, `lab_static_tf_publisher`, `lab_tf_echo` | lint only |
+| Package                  | Contents                                                                                        | Tests                                               |
+| ------------------------ | ----------------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| `sensor_interfaces`      | `SensorReading.msg`, `Statistics.srv`, `NavigateToGoal.action`; rosidl generation               | (generation is the test — types resolve at runtime) |
+| `sensor_publisher_cpp`   | topic publisher, sine wave, parameters `rate_hz/sensor_id/amplitude/unit`                       | lint only                                           |
+| `sensor_processor_cpp`   | subscription + `Statistics` service over a rolling deque window                                 | lint only                                           |
+| `goal_action_server_cpp` | header-only action server class + `main.cpp`; gate tests                                        | **3 gtests (success/timeout/cancel)** + lint        |
+| `rate_monitor_cpp`       | LeetCode 933 `RecentCounter` header + `RateMonitor` node                                        | **4 gtests** + lint                                 |
+| `lab_demos_cpp`          | C++ rewrites: `lab_talker`, `lab_add_two_ints_server`, `lab_static_tf_publisher`, `lab_tf_echo` | lint only                                           |
 
 Workspace-wide: **123 tests, 0 errors, 0 failures, 15 skipped** (full `colcon test`, 2026-12-27). Lyrical's talker measured 1 Hz; `lab_talker` matches.
 
@@ -136,25 +136,25 @@ Also changed: `study/02-topics_services_actions/plan.md` Read line patched to th
 
 ## Gates passed
 
-| Plan item | Status | Evidence |
-|---|---|---|
-| Study: nodes/topics/services/actions/custom messages | passed | implemented + observed across the six packages above |
-| Theory: duration/feedback/cancellation; custom interfaces; blocking callback | passed | table above; action server thread-per-goal; Q3 |
-| Build: C++ sensor publisher, processing node, action server | passed | three packages build warning-free; runtime smoke 2026-12-27 |
-| Code: LeetCode 933 → message-rate monitor | passed | official semantics fetched; 4 gtests; live 10 msg/s ramp + drain |
-| Scenario: should 'drive to goal' be a service? | passed | Q3 — no; action, argued by implementation |
-| **Done when: tests cover success, timeout and cancellation** | **passed** | `test_navigate_to_goal.cpp`: 3/3 green (912 ms), in-process client+server |
-| Lab: topic / service / tf2 demos + pass criteria | passed | `sum=5`; `[0.200, 0.000, 0.100]`; transient_local explained (Q1) and proven live |
-| Lab: rewrite each demo in C++ | passed | `lab_demos_cpp`, 4 executables, parity verified against the demos |
-| Read: publisher/subscriber tutorial | partial | dead link found and fixed; the reading itself is the user's |
-| Read: ros2/demos | unknown | not verifiable from disk |
-| Check: undeclared dependency (clean container) | passed | GitHub CI run 52471365238: rosdep check green, 128 tests |
-| Check: stale install/ overlay | passed (day 01) | day-01 deliberate reproduction; same discipline applies |
-| Check: untracked/generated file (fresh clone in CI) | passed | all day-02 files committed (f8f77d3) and built from a clean clone in CI |
-| Lint coverage: all six packages | passed | `sensor_interfaces` gained `ament_lint` test_depends + BUILD_TESTING block (2026-12-28); xmllint + lint_cmake now run, workspace total 128 tests |
+| Plan item                                                                    | Status          | Evidence                                                                                                                                         |
+| ---------------------------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Study: nodes/topics/services/actions/custom messages                         | passed          | implemented + observed across the six packages above                                                                                             |
+| Theory: duration/feedback/cancellation; custom interfaces; blocking callback | passed          | table above; action server thread-per-goal; Q3                                                                                                   |
+| Build: C++ sensor publisher, processing node, action server                  | passed          | three packages build warning-free; runtime smoke 2026-12-27                                                                                      |
+| Code: LeetCode 933 → message-rate monitor                                    | passed          | official semantics fetched; 4 gtests; live 10 msg/s ramp + drain                                                                                 |
+| Scenario: should 'drive to goal' be a service?                               | passed          | Q3 — no; action, argued by implementation                                                                                                        |
+| **Done when: tests cover success, timeout and cancellation**                 | **passed**      | `test_navigate_to_goal.cpp`: 3/3 green (912 ms), in-process client+server                                                                        |
+| Lab: topic / service / tf2 demos + pass criteria                             | passed          | `sum=5`; `[0.200, 0.000, 0.100]`; transient_local explained (Q1) and proven live                                                                 |
+| Lab: rewrite each demo in C++                                                | passed          | `lab_demos_cpp`, 4 executables, parity verified against the demos                                                                                |
+| Read: publisher/subscriber tutorial                                          | partial         | dead link found and fixed; the reading itself is the user's                                                                                      |
+| Read: ros2/demos                                                             | unknown         | not verifiable from disk                                                                                                                         |
+| Check: undeclared dependency (clean container)                               | passed          | GitHub CI run 52471365238: rosdep check green, 128 tests                                                                                         |
+| Check: stale install/ overlay                                                | passed (day 01) | day-01 deliberate reproduction; same discipline applies                                                                                          |
+| Check: untracked/generated file (fresh clone in CI)                          | passed          | all day-02 files committed (f8f77d3) and built from a clean clone in CI                                                                          |
+| Lint coverage: all six packages                                              | passed          | `sensor_interfaces` gained `ament_lint` test_depends + BUILD_TESTING block (2026-12-28); xmllint + lint_cmake now run, workspace total 128 tests |
 
 ## Close-out
 
 - **What broke:** every failure named its missing piece — `ament_target_dependencies` (removed in Lyrical), `get_full_name` (doesn't exist), `const char*` concatenation, three wrong test expectations from memory, a stale test binary, six lint violations. The two that cost the most time were the **stale `colcon test` binary** (pitfall #3) and the **action-naming assumption** (pitfall #2), both caught only by running things.
 - **How I found it:** the audit loop — `/check_gaps` decomposed the plan, then each gap was filled with evidence: `ros2 action list` for naming, the official problem statement for 933, header inspection in `/opt/ros/lyrical/include` for every API shape before writing code.
-- **What I would change in a real vehicle/robot:** treat distro docs as *claims* — Lyrical removed a macro every tutorial still shows, and the API shapes (const char* getters, private handle methods) differ from what memory and older docs assert; verify naming/QoS/API against the installed headers and live tools before writing clients. And never trust a test failure you can't reproduce from a fresh build.
+- **What I would change in a real vehicle/robot:** treat distro docs as _claims_ — Lyrical removed a macro every tutorial still shows, and the API shapes (const char* getters, private handle methods) differ from what memory and older docs assert; verify naming/QoS/API against the installed headers and live tools before writing clients. And never trust a test failure you can't reproduce from a fresh build.

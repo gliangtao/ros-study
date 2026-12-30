@@ -23,28 +23,34 @@ Write `notes.md` inside a study day folder, alongside that day's `plan.md`. Note
 Dates: <YYYY-MM-DD[ → ...]> · <environment: OS, ROS distro, key tool versions>
 
 ## Theory
+
 <The day's conceptual core as understood *after* the work, not the plan's wording.
 Each concept: what it is, why it matters, how it was verified. Tables for comparisons.>
 
 ## Pitfalls
+
 <Numbered failure log. Per entry: what broke → how it was found (exact error text) →
 fix → the general rule. Include dead ends, wrong assumptions, and environment traps —
 not only real bugs. A day with zero failures still gets this section: record the traps.>
 
 ## Questions & Answers
+
 <Q&A pairs raised and resolved this day. Q as asked; A with evidence (file, command
 output, installed fact). Mark unresolved questions explicitly as OPEN.>
 
 ## Practices
+
 <What was built/changed/run, with verification: package or file table, test counts,
 copy-pasteable commands that work, artifacts created, .gitignore changes.>
 
 ## Gates passed
+
 <Map each plan gate to a status — "Done when" criterion, "Check after answering"
 items, lab pass criteria. Status: passed / partial / pending, each with evidence or
 what is missing. Never mark passed without evidence.>
 
 ## Close-out (optional — include when the plan's daily method asks for it)
+
 <Three short notes: what broke, how you found it, what you would change in a real
 vehicle/robot.>
 ```

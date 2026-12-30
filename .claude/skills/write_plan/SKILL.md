@@ -5,18 +5,18 @@ description: Write plan.md for a study day folder (study/<NN>-<topic>/) by trans
 
 # write_plan
 
-Create `study/<NN>-<topic-slug>/plan.md` for a given study day, transcribed faithfully from `plan/ROS2_Study_Plan.pdf`. The plan.md is a *transcription*, not a composition: it carries the PDF's day content into the repo, nothing more.
+Create `study/<NN>-<topic-slug>/plan.md` for a given study day, transcribed faithfully from `plan/ROS2_Study_Plan.pdf`. The plan.md is a _transcription_, not a composition: it carries the PDF's day content into the repo, nothing more.
 
 ## Source document
 
 `plan/ROS2_Study_Plan.pdf` — 24 pages, 28 days in 4 weekly sections:
 
-| Section | Week | Days | PDF pages (read with margin) |
-|---|---|---|---|
-| 4. Week 1 — ROS 2 fundamentals and C++ engineering | 1 | 1–7 | 5–7 |
-| 5. Week 2 — Kinematics, control, logging and diagnostics | 2 | 8–14 | 7–11 |
-| 6. Week 3 — Automotive fault management, safety and OTA | 3 | 15–21 | 12–16 |
-| 7. Week 4 — Integration, fleet management and interview prep | 4 | 22–28 | 16–21 |
+| Section                                                      | Week | Days  | PDF pages (read with margin) |
+| ------------------------------------------------------------ | ---- | ----- | ---------------------------- |
+| 4. Week 1 — ROS 2 fundamentals and C++ engineering           | 1    | 1–7   | 5–7                          |
+| 5. Week 2 — Kinematics, control, logging and diagnostics     | 2    | 8–14  | 7–11                         |
+| 6. Week 3 — Automotive fault management, safety and OTA      | 3    | 15–21 | 12–16                        |
+| 7. Week 4 — Integration, fleet management and interview prep | 4    | 22–28 | 16–21                        |
 
 Days straddle page boundaries; always read a window of ≥3 pages covering the target day and confirm the day heading appears in the output. Section 8+ (pages 22–24) holds acceptance criteria, standards, resources, and the capstone checklist — not day content.
 
@@ -33,19 +33,27 @@ Days straddle page boundaries; always read a window of ≥3 pages covering the t
 Match the existing day-01/day-02 files exactly: H1 title, then one `##` line per field, in the PDF's field order. Fields present for most days:
 
 ```markdown
-# <Day N> — <Title>  (as H1: "# Workspaces and build system" style — see existing files)
+# <Day N> — <Title> (as H1: "# Workspaces and build system" style — see existing files)
 
 ## Study: <...>
+
 ## Theory: <...>
+
 ## Build: <...>
+
 ## Code: <...>
+
 ## Scenario: <...>
+
 ## Done when: <...>
+
 ## Read: <markdown links, preserved as-is>
+
 ## Check after answering: <...>
 ```
 
 Transcription rules:
+
 - **Verbatim content.** Keep the PDF's wording, semicolon-separated lists, and link targets. Convert PDF link text to `[text](url)` markdown; if the URL is not recoverable from the text layer, keep the text and note `(link in PDF)`.
 - **Include day-specific blocks** the PDF attaches to that day: lab command blocks (fenced `sh`), interview-question bullets, concept tables (as markdown tables), and any prose paragraph that sits under the day heading before the next day.
 - **Include only that day's content.** Do not pull in adjacent days, weekly objectives, or section-level prose unless the user asks for them.
