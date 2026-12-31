@@ -84,7 +84,7 @@ For ROS 2 purposes: none that a node can see — **now verified at runtime, not 
 
 DDS scopes discovery to a domain: nodes in different domains cannot see each other even on one host, because the participant/matching/endpoint traffic is partitioned. Verified across processes: same domain → data flows; different domains → 0 received (`domain_id_demo.py` cases 1-4). The domain is fixed at `rclpy.init()`/`rclcpp::init()` — an env var changed later does nothing (case 5, pitfall #3).
 
-### Q6: Explain the ROS 2 architecture and how DDS discovery works. (interview question)
+### Q5: Explain the ROS 2 architecture and how DDS discovery works. (interview question)
 
 **The architecture, layer by layer** (each layer verified against the install, not memory):
 
@@ -109,27 +109,6 @@ The key architectural point: **the rmw layer is why the vendor is swappable.** A
 **Why multicast is the default and when it breaks:** DDS discovery uses UDP multicast by default, which works on a LAN but degrades across subnets/VLANs/WAN (multicast is usually not routed). That is the operational gap Zenoh and Fast DDS's discovery-server tooling exist to fill — `fast-discovery-server` and `ros-discovery` are shipped in `/opt/ros/lyrical/bin/` for exactly this (verified present). For a single-host study setup, default multicast discovery is fine; for a fleet across networks, you need a discovery server or a transport that routes (Zenoh, or DDS discovery via unicast peers).
 
 **The one-sentence answer for an interview:** ROS 2 is a layered stack — application nodes over rclcpp/rclpy over the vendor-neutral rmw layer over a DDS implementation over a transport — and DDS discovery works by each participant announcing itself on its domain's discovery channel, publishing its endpoints, and having other participants match them by name/type/QoS; ROS 2 caches that graph locally (rmw_dds_common's GraphCache + a guard condition) so graph queries are local, and discovery is dynamic, per-participant, and needs settle time.
-
-### Q5: RESOLVED — the LeetCode 362 constraint is "monotonically increasing timestamps"
-
-**Confirmed 2026-12-30 from the official statement (user-supplied):**
-`1 <= timestamp <= 2 * 10^9`; **all calls are made in chronological order
-(timestamp is monotonically increasing)**; at most 300 calls to hit/getHits.
-
-This resolves the inference in pitfall #6: the deque + front-pop approach is
-**correct for the problem as specified**, because the monotonicity guarantee is
-exactly the assumption the algorithm needs. The out-of-order "FAIL" in the
-harness is not a bug in the code — it is the harness probing an input the
-problem forbids. The constraint also bounds memory (≤ 300 calls → deque holds
-≤ 300), so the unbounded-growth concern (pitfall #8) does not apply to the
-graded problem either.
-
-A second lesson fell out while verifying: my first verification test expected
-300 hits for 300 monotonically-increasing timestamps spaced 1000 apart — wrong,
-because the window is only 300 _wide_ (timestamps), so 1000-spacing puts at
-most 1 hit in any window. The test expectation was wrong, not the code (same
-class as day-02 pitfall #7 / day-03 pitfall #6: a wrong expectation caught by
-the test). Corrected expectation: 1 for 1000-spacing, 300 for spacing-1.
 
 ## Practices
 
