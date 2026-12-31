@@ -84,6 +84,32 @@ For ROS 2 purposes: none that a node can see — **now verified at runtime, not 
 
 DDS scopes discovery to a domain: nodes in different domains cannot see each other even on one host, because the participant/matching/endpoint traffic is partitioned. Verified across processes: same domain → data flows; different domains → 0 received (`domain_id_demo.py` cases 1-4). The domain is fixed at `rclpy.init()`/`rclcpp::init()` — an env var changed later does nothing (case 5, pitfall #3).
 
+### Q6: Explain the ROS 2 architecture and how DDS discovery works. (interview question)
+
+**The architecture, layer by layer** (each layer verified against the install, not memory):
+
+| Layer | What it is | Verified how |
+|---|---|---|
+| **Application** | nodes (`rclcpp::Node` / `rclpy.Node`), topics, services, actions | day 02/03 code |
+| **rclcpp / rclpy** | the C++/Python client libraries: Node, Publisher, Subscription, Service, Client, executors, callback groups | `rclcpp/qos.hpp`, `callback_group.hpp`, `executors/` |
+| **rmw** (ROS Middleware Interface) | the vendor-neutral abstraction: `RMW_QOS_POLICY_*` enums, QoS profiles, guard conditions | `rmw/rmw/qos_policy_kind.h`; `rmw_dds_common` provides the shared graph cache |
+| **DDS implementation** | Fast DDS (default) or Cyclone DDS — the actual pub/sub engine | both installed; QoS behaviour identical at the ROS layer (Q3) |
+| **Transport** | UDP multicast (default), TCP, shared-memory, TLS | DDS config |
+
+The key architectural point: **the rmw layer is why the vendor is swappable.** An application node never talks to Fast DDS or Cyclone directly — it talks to rclcpp, which talks to rmw, which dispatches to whichever DDS implementation `RMW_IMPLEMENTATION` selects. That is why day 03's QoS demos produced identical results under both vendors, and why cross-vendor interop works at all.
+
+**How DDS discovery works** (the part most explanations get wrong by stopping at "multicast"):
+
+1. **Participant (participant) announcement.** When a node's middleware initialises, it creates a DDS *participant* and announces itself on the discovery channel for its domain. Other participants in the same domain hear it. This is where `ROS_DOMAIN_ID` scopes everything (Q4).
+2. **Endpoint discovery.** Each participant publishes its endpoints (publishers, subscriptions, services) as *discovery information*. Other participants match them by topic name + type + QoS compatibility. The match is the offer-vs-demand check from Q1 — incompatible QoS never produces an error, it produces no match (pitfall #1).
+3. **The graph cache.** ROS 2 keeps a local cache of the discovered graph so `ros2 node list` / `ros2 topic list` can answer without a round-trip. Verified in the install: `rmw_dds_common/graph_cache.hpp` defines `class GraphCache`, and `rmw_dds_common/context.hpp:43` holds `GraphCache graph_cache;` plus a `graph_guard_condition` (line 51) that fires when the graph changes — that guard condition is what wakes an executor when a new publisher/subscriber appears.
+4. **Discovery is dynamic and per-participant.** Endpoints appear when a node starts and vanish when it exits; there is no persistent registry. Verified live: `/domain_demo` showed publisher count 1 while the publisher ran, then "Unknown topic" after it exited. The GID changed between two captures of the same topic name — each process is a fresh DDS participant (day-03 Practices).
+5. **Discovery needs time.** A subscriber that joins immediately after a publisher can miss the first samples; the domain-ID demo's case 4 read 0 at a 1.5 s settle but 10 at 2.5 s. Discovery is not instantaneous, and "no data" is not evidence of incompatibility until discovery has had a chance (pitfall #4).
+
+**Why multicast is the default and when it breaks:** DDS discovery uses UDP multicast by default, which works on a LAN but degrades across subnets/VLANs/WAN (multicast is usually not routed). That is the operational gap Zenoh and Fast DDS's discovery-server tooling exist to fill — `fast-discovery-server` and `ros-discovery` are shipped in `/opt/ros/lyrical/bin/` for exactly this (verified present). For a single-host study setup, default multicast discovery is fine; for a fleet across networks, you need a discovery server or a transport that routes (Zenoh, or DDS discovery via unicast peers).
+
+**The one-sentence answer for an interview:** ROS 2 is a layered stack — application nodes over rclcpp/rclpy over the vendor-neutral rmw layer over a DDS implementation over a transport — and DDS discovery works by each participant announcing itself on its domain's discovery channel, publishing its endpoints, and having other participants match them by name/type/QoS; ROS 2 caches that graph locally (rmw_dds_common's GraphCache + a guard condition) so graph queries are local, and discovery is dynamic, per-participant, and needs settle time.
+
 ### Q5: RESOLVED — the LeetCode 362 constraint is "monotonically increasing timestamps"
 
 **Confirmed 2026-12-30 from the official statement (user-supplied):**
@@ -141,7 +167,7 @@ Gate evidence captured live (2026-12-30): `ros2 topic info -v /domain_demo` show
 | Read: ros2/demos                                                                            | passed     | user confirmed reading done (2026-12-30)                                                                |
 | Read: Lyrical release notes                                                                 | passed     | user confirmed reading done (2026-12-30)                                                                |
 | QoS concept table (reliability, durability, history, depth, deadline, lifespan, liveliness) | passed     | all seven covered; depth/history and lifespan verified as non-gating (pitfalls #1, #2)                  |
-| Interview questions ×2                                                                      | passed     | answered in Q1 (architecture/discovery) and Q3 (incompatible QoS → silent)                              |
+| Interview questions ×2                                                                      | passed     | Q6 (ROS 2 architecture + DDS discovery, 5-step mechanism, verified against the install); Q3 (incompatible QoS → silent) |
 | Check after answering: durability → transient_local + depth                                 | passed     | case D proves TL retention; the "Confirm with ros2 topic info -v" step done live                        |
 
 ## Close-out
