@@ -14,7 +14,7 @@ The day's core, as understood after the work: **QoS is a negotiation between a _
 | Durability      | TRANSIENT_LOCAL > VOLATILE                | sub demands TL, pub offers VOLATILE               | case C: 0/5; case D: 10/5 (retention)         |
 | History / depth | KEEP_ALL > KEEP_LAST(n); larger > smaller | sub demands more than pub keeps                   | **cases E, F: both connect** — see pitfall #1 |
 | Deadline        | shorter > longer                          | sub demands fresher than pub guarantees           | case G: 0/5; case H: 5/5                      |
-| Liveliness      | lease: shorter > longer                   | sub's lease demand exceeds pub's assertion period | `liveliness_demo.py`: case 2: 0               |
+| Liveliness      | pub_kind >= sub_kind and pub_lease <= sub_lease (shorter/equal pub lease is compatible; longer pub lease fails) | Pub can stay silent longer than the sub's requested liveness timeout (or offers weaker kind) |P1 (1s/10s): 5, P2 (10s/1s): 0, P3 (equal): 5 |
 | Lifespan        | (temporal, not a match filter)            | —                                                 | cases I, J: both connect                      |
 
 Two findings that contradict the naive expectation, both recorded because they were _observed_, not assumed:
@@ -113,6 +113,9 @@ Artifacts created in `study/03-dds_and_qos/`:
 | ------------------------------ | ----------------------------------------------------------------------------------------- | -------------------------------------------------- |
 | `qos_demo.py`                  | 10-case offer-vs-demand demo (reliability, durability, depth/history, deadline, lifespan) | all 10 cases run; results in the docstring         |
 | `liveliness_demo.py`           | 3-case liveliness lease demo                                                              | all 3 cases run                                    |
+| `demos/liv_order2.py`          | probes the lease *ordering direction* (P1/P2/P3) — added after the table row was found backwards | P1 5, P2 0, P3 5 — confirms pub lease ≤ sub lease   |
+| `demos/kind_order.py`          | probes whether liveliness *kind* gates matching at equal lease (K1–K6)                        | K2/K6 (pub weaker kind) → 0; K1/K3/K4/K5 → 5       |
+| `demos/kind_final.py`          | isolates kind from lease (F1–F4): kind same + lease ok → 5; pub weaker kind + lease ok → 0    | F3 → 0 confirms kind gates independently of lease    |
 | `domain_id_demo.py`            | 5-case domain-ID/discovery demo (cross-process + the init-time trap)                      | all 5 cases run                                    |
 | `leetcode_362/hit_counter.hpp` | the user's LeetCode 362 submission (+ the missing `#include <deque>`)                     | compiled `-Wall -Wextra`, no warnings              |
 | `leetcode_362/test.cpp`        | 5-test harness: official example, monotonic stress, boundary, out-of-order, concurrent    | 3 PASS, 2 expected-FAIL (assumption/ordering)      |
