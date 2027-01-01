@@ -6,6 +6,13 @@
 #   setup/colcon-mem.sh test-result [--test-result-base build] [flags...]
 set -euo pipefail
 
+set +u
+source /opt/ros/lyrical/setup.bash
+set -u
+
+export COLCON_PARALLEL=1
+export CMAKE_BUILD_PARALLEL_LEVEL=1
+
 CALLER_PWD="$(pwd -P)"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd -P)"

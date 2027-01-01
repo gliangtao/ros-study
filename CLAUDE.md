@@ -33,11 +33,11 @@ rule.
 ## Build & test
 
 ```bash
-# Always force system python ahead of any conda env (day-01 pitfall #1):
-source /opt/ros/lyrical/setup.bash
-env PATH=/usr/bin:/bin /usr/bin/python3 -m colcon build --symlink-install
-env PATH=/usr/bin:/bin /usr/bin/python3 -m colcon test
-env PATH=/usr/bin:/bin /usr/bin/python3 -m colcon test-result --test-result-base build
+# ALWAYS use the wrapper — bare `colcon` / `python3 -m colcon` OOMs the
+# machine (30 GiB RAM, llama-server holds 14-16 GB) and freezes the system:
+$HOME/bin/colcon.sh build --symlink-install
+$HOME/bin/colcon.sh test
+$HOME/bin/colcon.sh test-result --test-result-base build
 
 # Local CI in the exact CI container, before pushing:
 ./setup/run_ci_local.sh          # working tree
@@ -64,12 +64,16 @@ session). Journal evidence: 4 OOM events on 2026-12-29 — kernel killed
 llama-server and a Chrome renderer; systemd-oomd killed a terminal scope at
 57% pressure (that is the "Application Stopped" notification).
 
-- **Build and test with `./setup/colcon-mem.sh`, not bare `colcon`.** The
-  wrapper warns (with top consumers) when MemAvailable is low (`BUILD_WARN_MB`,
-  default 3072), caps parallelism to ~1 package per GiB available
-  (`COLCON_PARALLEL` overrides), nice/ionices the work so the desktop stays
-  responsive, and forces system python (pitfall #1). All three verbs go through
-  it: `colcon-mem.sh build|test|test-result [flags...]`. Tested all three.
+- **Never run bare `colcon` or `python3 -m colcon` — always
+  `$HOME/bin/colcon.sh`** (user rule, 2026-12-31: bare colcon OOMs and
+  freezes the machine). `~/bin/colcon.sh` sources the overlay, forces serial
+  builds (`COLCON_PARALLEL=1`, `CMAKE_BUILD_PARALLEL_LEVEL=1`), and delegates
+  to `setup/colcon-mem.sh`, which warns (with top consumers) when
+  MemAvailable is low (`BUILD_WARN_MB`, default 3072), caps parallelism to
+  ~1 package per GiB available, nice/ionices the work so the desktop stays
+  responsive, and forces system python (pitfall #1). All three verbs go
+  through it: `colcon-mem.sh build|test|test-result [flags...]`. Tested all
+  three.
 - The wrapper mitigates; it cannot create memory. Levers, in order of impact:
   1. Reduce the llama-server context in unsloth studio (`-c 535296` → e.g.
      131072): the KV cache is the single biggest consumer. Affects assistant
