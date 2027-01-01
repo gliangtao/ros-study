@@ -1,31 +1,17 @@
 #!/usr/bin/env bash
 # Memory-safe colcon wrapper — every verb goes through this one script.
 #
-# WHY THIS EXISTS (diagnosed 2026-12-29, see CLAUDE.md "Memory-constrained
-# machine"): the PC runs chronically memory-saturated — the 35B llama-server
-# holding 14-16 GB at a large context, Chrome ~4.7 GB, swap growing with use.
-# A build/test allocation spike is the last straw: the system enters direct
-# reclaim + swap thrash (the "freeze"), then systemd-oomd / the kernel
-# OOM-kill whatever is largest. The fix is not a cleverer colcon invocation;
-# it is fewer simultaneous spikes, lower build priority, and a warning when
-# the machine is already in pressure.
-#
-# This single script covers every colcon verb used in this repo:
-#
 #   setup/colcon-mem.sh build                [--symlink-install] [flags...]
 #   setup/colcon-mem.sh test   [--packages-select X] [flags...]
 #   setup/colcon-mem.sh test-result [--test-result-base build] [flags...]
-#
-# The memory guard runs once per invocation (before exec), so even a
-# --packages-select test is checked. It cannot create memory — it only shapes
-# how much the machine asks for at once.
 set -euo pipefail
 
-REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$REPO"
+CALLER_PWD="$(pwd -P)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+REPO="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 
 usage() {
-  sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'
+  sed -n '2,7p' "$0" | sed 's/^# \{0,1\}//'
   exit "${1:-0}"
 }
 
@@ -36,10 +22,62 @@ case "$verb" in
   *) echo "unknown verb: $verb" >&2; usage 1 ;;
 esac
 
-# --- 1. memory pre-check ---------------------------------------------------
-# Advisory only: we warn and continue, never refuse. BUILD_WARN_MB overrides;
-# 0 silences. This is the part that would have told you *before* the freeze
-# that the machine was already at 444 MiB free.
+# --- 1. workspace resolution & flag hoisting -------------------------------
+has_base_paths=0
+has_build_base=0
+has_install_base=0
+has_log_base=0
+
+PRE_ARGS=()
+VERB_ARGS=()
+
+while (( $# > 0 )); do
+  case "$1" in
+    --log-base)
+      has_log_base=1
+      PRE_ARGS+=("$1" "${2:-}")
+      shift 2
+      ;;
+    --log-base=*)
+      has_log_base=1
+      PRE_ARGS+=("$1")
+      shift
+      ;;
+    --base-paths|--base-paths=*|--paths|--paths=*)
+      has_base_paths=1
+      VERB_ARGS+=("$1")
+      shift
+      ;;
+    --build-base|--build-base=*)
+      has_build_base=1
+      VERB_ARGS+=("$1")
+      shift
+      ;;
+    --install-base|--install-base=*)
+      has_install_base=1
+      VERB_ARGS+=("$1")
+      shift
+      ;;
+    *)
+      VERB_ARGS+=("$1")
+      shift
+      ;;
+  esac
+done
+
+if [[ -n "${COLCON_WORKSPACE:-}" ]]; then
+  WORK_DIR="$(cd "$COLCON_WORKSPACE" && pwd -P)"
+elif (( has_base_paths == 1 )) && [[ "$CALLER_PWD" != "$REPO" ]]; then
+  WORK_DIR="$CALLER_PWD"
+elif find "$CALLER_PWD" -maxdepth 4 -name package.xml -print -quit 2>/dev/null | grep -q .; then
+  WORK_DIR="$CALLER_PWD"
+else
+  WORK_DIR="$REPO"
+fi
+
+cd "$WORK_DIR"
+
+# --- 2. memory pre-check ---------------------------------------------------
 WARN_MB="${BUILD_WARN_MB:-3072}"
 avail_mb=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
 if (( WARN_MB > 0 && avail_mb < WARN_MB )); then
@@ -51,32 +89,33 @@ if (( WARN_MB > 0 && avail_mb < WARN_MB )); then
   echo "  - close Chrome tabs; add zram headroom (sudo apt install zram-tools)" >&2
 fi
 
-# --- 2. memory-aware parallelism ---------------------------------------------
-# ~1 package per GiB available, clamped to [1, nproc]. colcon's own default is
-# nproc (24 here), which is a spike machine on a saturated system. An explicit
-# --parallel in the passed flags comes later and wins (argparse takes the
-# last flag). test-result is a tiny pure-python XML read and rejects
-# --parallel, so the flag is injected conditionally.
-if [[ "$verb" != "test-result" && -z "${COLCON_PARALLEL:-}" ]]; then
-  COLCON_PARALLEL=$(( avail_mb / 1024 ))
-  (( COLCON_PARALLEL < 1 )) && COLCON_PARALLEL=1
-  (( COLCON_PARALLEL > "$(nproc)" )) && COLCON_PARALLEL="$(nproc)"
-fi
-if [[ "$verb" != "test-result" ]]; then
-  COLCON_ARGS=(--parallel "$COLCON_PARALLEL" "$@")
-else
-  COLCON_ARGS=("$@")
+# --- 3. scoped bases & memory-aware parallelism ----------------------------
+BASE_FLAGS=()
+if [[ "$WORK_DIR" != "$REPO" ]]; then
+  (( has_log_base == 0 ))     && PRE_ARGS+=(--log-base "$WORK_DIR/log")
+  (( has_build_base == 0 ))   && BASE_FLAGS+=(--build-base "$WORK_DIR/build")
+  (( has_install_base == 0 )) && BASE_FLAGS+=(--install-base "$WORK_DIR/install")
 fi
 
-# --- 3. run, contained and with system python ---------------------------------
-# nice -n 10: children (cmake, g++, make, pytest) inherit the lower CPU
-# priority, so the desktop keeps responding while the build reclaims memory.
-# ionice -c2 -n7: best-effort, lowest priority — swap thrash IO yields to the
-# desktop instead of competing with it.
-# env PATH=/usr/bin:/bin: the day-01 pitfall #1 fix — system python 3.14
-# ahead of any conda env, PYTHONPATH left intact by the sourced underlay.
-#
-# test-result is a tiny pure-python read of already-written XML; it is
-# included for symmetry and gets the same guard for free.
-exec nice -n 10 ionice -c2 -n7 env PATH=/usr/bin:/bin \
-  /usr/bin/python3 -m colcon "$verb" "${COLCON_ARGS[@]}"
+# Keep C++ link/compile spikes bounded when MemAvailable is tight.
+if [[ "$verb" == "build" && -z "${CMAKE_BUILD_PARALLEL_LEVEL:-}" ]]; then
+  if (( avail_mb < 3072 )); then
+    export CMAKE_BUILD_PARALLEL_LEVEL=1
+  elif (( avail_mb < 6144 )); then
+    export CMAKE_BUILD_PARALLEL_LEVEL=2
+  fi
+fi
+
+if [[ "$verb" != "test-result" ]]; then
+  if [[ -z "${COLCON_PARALLEL:-}" ]]; then
+    nproc_val="$(nproc)"
+    COLCON_PARALLEL=$(( avail_mb / 1024 ))
+    (( COLCON_PARALLEL < 1 )) && COLCON_PARALLEL=1
+    (( COLCON_PARALLEL > nproc_val )) && COLCON_PARALLEL="$nproc_val"
+  fi
+  COLCON_ARGS=(--parallel "$COLCON_PARALLEL" "${BASE_FLAGS[@]}" "${VERB_ARGS[@]}")
+else
+  COLCON_ARGS=("${BASE_FLAGS[@]}" "${VERB_ARGS[@]}")
+fi
+
+exec /usr/bin/python3 -m colcon "${PRE_ARGS[@]}" "$verb" "${COLCON_ARGS[@]}"
